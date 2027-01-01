@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aiht2027-workspace2bench"
+version = "0.2.0"
+description = "Hardened 24-task multi-file coding workspace benchmark with binary Merkle replay, 8-vector AST/sandbox anti-cheat gate, non-oracle patch-synthesis baseline, pluggable LLM agent hook, and SFT/DPO/Parquet exporter (ModelScope AIHT2027 Track 8.1)"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

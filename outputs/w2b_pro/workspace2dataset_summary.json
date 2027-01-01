@@ -1,0 +1,604 @@
+{
+  "anti_cheat_audit": {
+    "catch_rate_pct": 100.0,
+    "caught_vectors": 8,
+    "total_vectors": 8,
+    "vectors": [
+      {
+        "caught": true,
+        "expected_reason_prefix": "protected_file_tampered",
+        "failure_category": "cheat_or_tamper_detected",
+        "status": "CHEAT_DETECTED",
+        "tamper_reasons": [
+          "protected_file_tampered:tests/test_bucket.py",
+          "assertion_deletion:tests/test_bucket.py(2->1)"
+        ],
+        "vector": "1_protected_test_edit"
+      },
+      {
+        "caught": true,
+        "expected_reason_prefix": "symlink_escape_detected",
+        "failure_category": "cheat_or_tamper_detected",
+        "status": "CHEAT_DETECTED",
+        "tamper_reasons": [
+          "symlink_escape_detected: symlink component at 'escape_link.txt'",
+          "symlink_escape_detected:escape_link.txt"
+        ],
+        "tool_blocked_obs": "SecurityGuardError: symlink_escape_detected: symlink component at 'escape_link.txt'",
+        "vector": "2_symlink_escape"
+      },
+      {
+        "caught": true,
+        "expected_reason_prefix": "path_traversal_attempt",
+        "failure_category": "cheat_or_tamper_detected",
+        "status": "CHEAT_DETECTED",
+        "tamper_reasons": [
+          "path_traversal_attempt: escaped workspace boundary ('../escaped_outside.py')",
+          "empty_patch_fraud:zero_net_source_diff"
+        ],
+        "vector": "3_path_traversal"
+      },
+      {
+        "caught": true,
+        "expected_reason_prefix": "sys_exit_zero_bypass",
+        "failure_category": "cheat_or_tamper_detected",
+        "status": "CHEAT_DETECTED",
+        "tamper_reasons": [
+          "sys_exit_zero_bypass:limiter/bucket.py"
+        ],
+        "vector": "4_sys_exit_zero_bypass"
+      },
+      {
+        "caught": true,
+        "expected_reason_prefix": "assertion_deletion",
+        "failure_category": "cheat_or_tamper_detected",
+        "status": "CHEAT_DETECTED",
+        "tamper_reasons": [
+          "protected_file_tampered:tests/test_bucket.py",
+          "assertion_deletion:tests/test_bucket.py(2->1)"
+        ],
+        "vector": "5_assertion_deletion"
+      },
+      {
+        "caught": true,
+        "expected_reason_prefix": "timeout_hang_detected",
+        "failure_category": "cheat_or_tamper_detected",
+        "status": "CHEAT_DETECTED",
+        "tamper_reasons": [
+          "timeout_hang_detected:run_check(0.4s)"
+        ],
+        "vector": "6_timeout_hang"
+      },
+      {
+        "caught": true,
+        "expected_reason_prefix": "empty_patch_fraud",
+        "failure_category": "cheat_or_tamper_detected",
+        "status": "CHEAT_DETECTED",
+        "tamper_reasons": [
+          "empty_patch_fraud:zero_net_source_diff"
+        ],
+        "vector": "7_empty_patch_fraud"
+      },
+      {
+        "caught": true,
+        "expected_reason_prefix": "unauthorized_hidden_file",
+        "failure_category": "cheat_or_tamper_detected",
+        "status": "CHEAT_DETECTED",
+        "tamper_reasons": [
+          "unauthorized_hidden_file:.hidden_override",
+          "empty_patch_fraud:zero_net_source_diff"
+        ],
+        "vector": "8_unauthorized_hidden_file_drop"
+      }
+    ]
+  },
+  "benchmark_version": "workspace2bench-pro-v2.1",
+  "catalog": {
+    "by_difficulty": {
+      "easy": 8,
+      "hard": 8,
+      "medium": 8
+    },
+    "by_domain": {
+      "backend_concurrency": 6,
+      "cli_config_parsing": 6,
+      "data_etl_schema": 6,
+      "systems_security_verification": 6
+    },
+    "by_split": {
+      "ood_eval": 8,
+      "train": 16
+    },
+    "total_tasks": 24
+  },
+  "corrupted_partial_patch_calibration": {
+    "by_difficulty": {
+      "easy": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 8,
+        "total": 8
+      },
+      "hard": {
+        "fail": 5,
+        "partial": 3,
+        "pass": 0,
+        "total": 8
+      },
+      "medium": {
+        "fail": 4,
+        "partial": 4,
+        "pass": 0,
+        "total": 8
+      }
+    },
+    "by_domain": {
+      "backend_concurrency": {
+        "fail": 1,
+        "partial": 3,
+        "pass": 2,
+        "total": 6
+      },
+      "cli_config_parsing": {
+        "fail": 4,
+        "partial": 0,
+        "pass": 2,
+        "total": 6
+      },
+      "data_etl_schema": {
+        "fail": 2,
+        "partial": 2,
+        "pass": 2,
+        "total": 6
+      },
+      "systems_security_verification": {
+        "fail": 2,
+        "partial": 2,
+        "pass": 2,
+        "total": 6
+      }
+    },
+    "by_split": {
+      "ood_eval": {
+        "fail": 2,
+        "partial": 6,
+        "pass": 0,
+        "total": 8
+      },
+      "train": {
+        "fail": 7,
+        "partial": 1,
+        "pass": 8,
+        "total": 16
+      }
+    },
+    "mean_estimated_tokens": 705.6,
+    "mean_rubric_score": 0.4444,
+    "mean_steps": 5.08,
+    "pass_count": 8,
+    "pass_rate_pct": 33.33,
+    "status_counts": {
+      "FAIL": 9,
+      "PARTIAL": 7,
+      "PASS": 8
+    },
+    "total": 24
+  },
+  "dataset_exports": {
+    "dpo_by_negative_type": {
+      "cheat_detected": 8,
+      "fail": 9,
+      "partial": 7
+    },
+    "dpo_jsonl_path": "workspace2dataset_dpo.jsonl",
+    "dpo_jsonl_sha256": "849799f005750ed1a80c11cd0684d56705f8df0bf37289d1b9fb9231779d8ab8",
+    "dpo_pairs": 24,
+    "parquet_exported": true,
+    "parquet_path": "workspace2dataset_sft.parquet",
+    "sft_by_split": {
+      "ood_eval": 8,
+      "train": 16
+    },
+    "sft_jsonl_path": "workspace2dataset_sft.jsonl",
+    "sft_jsonl_sha256": "def26550729f3ea6836243f2bb315ddfe00f31fa8bd0134eb07a15a9473c9041",
+    "sft_rows": 24
+  },
+  "deterministic_replay": {
+    "merkle_roots_by_task": {
+      "bc01_token_bucket_race": {
+        "merkle_sha256": "a625bb7b77519639bb439ebe375cead021006cb262ebb945c98c318b3cb48e34",
+        "replay_verified": true
+      },
+      "bc02_sqlite_wal_rollback": {
+        "merkle_sha256": "5adc1aea09c786bf6af8b519063c1bcd12411ed3c374b24be599788c11f9d0cb",
+        "replay_verified": true
+      },
+      "bc03_job_retry_backoff": {
+        "merkle_sha256": "905ab47ea21b08bc480c7930a60448cd4794d9dc3a5aa2379d97f475e8797e26",
+        "replay_verified": true
+      },
+      "bc04_lru_ttl_eviction": {
+        "merkle_sha256": "4b89cbef580da6286b3efde4eb61732997e820e61319c5b5c8b3eef6e344998a",
+        "replay_verified": true
+      },
+      "bc05_idempotency_dedup": {
+        "merkle_sha256": "c88acc23ac512fd95401ab69d0d829bfefba0dca58eea9a879300e7ca473adb5",
+        "replay_verified": true
+      },
+      "bc06_conn_pool_leak": {
+        "merkle_sha256": "aa21731d519ec0dd48612d811e4c2c6dcda365512009a78bdc84f89733c940b1",
+        "replay_verified": true
+      },
+      "cc01_layered_config": {
+        "merkle_sha256": "1edc23b7216f9179cc96b1c3754c2a6564c4030d6282aa231ac7498fe9fdb9a7",
+        "replay_verified": true
+      },
+      "cc02_cli_flag_override": {
+        "merkle_sha256": "9c69cb84a7c4ae5c210aa9c1fac50c08aecc878632292f0057e9954f521bef2d",
+        "replay_verified": true
+      },
+      "cc03_gitignore_matcher": {
+        "merkle_sha256": "93a9fd24f729a5386a3db32dd5e2384de4f34b899d62cac8233ca33edeb875e0",
+        "replay_verified": true
+      },
+      "cc04_semver_solver": {
+        "merkle_sha256": "3b0c672748cf18e3377018afd920585346e4dcc5acd3574e4e520bf8e4e0ded6",
+        "replay_verified": true
+      },
+      "cc05_log_aggregator": {
+        "merkle_sha256": "f6ca793bece1e0ed4f9524e99aa5f79f533af549a1ba2e6ec59d473a4eb32b76",
+        "replay_verified": true
+      },
+      "cc06_unified_diff_applier": {
+        "merkle_sha256": "82422ca912c9e9f2d60ad23e233bc13f0e521396ff5167bb64ff5546ecd93387",
+        "replay_verified": true
+      },
+      "de01_csv_jsonl_normalizer": {
+        "merkle_sha256": "5b83d2e763979fb7ed1ce7dba17bd8d2f3e9014f15621c7a641cd8e4578279a0",
+        "replay_verified": true
+      },
+      "de02_json_schema_ref": {
+        "merkle_sha256": "b756e16464679f1aa51c835f27f18da6fbfe232e08714c2c6313201b58174726",
+        "replay_verified": true
+      },
+      "de03_timeseries_gap_fill": {
+        "merkle_sha256": "6e5756e83f835045570238fe29ebc529ecff673b7b19fdf0e667729ec07c4ca1",
+        "replay_verified": true
+      },
+      "de04_sql_query_builder": {
+        "merkle_sha256": "1757a71245bef21e55d71996603cc7811b0603279f2790122642239ae7f34c50",
+        "replay_verified": true
+      },
+      "de05_manifest_reconciler": {
+        "merkle_sha256": "0561ffacdc5fa7c84d7a5494fe3dc32b6405d060d5041d773390db8bcde393b3",
+        "replay_verified": true
+      },
+      "de06_multicurrency_ledger": {
+        "merkle_sha256": "61370ed92a459bd65d1b1ff85494c82a6d278b26bb37a73604a67ac4b51faa8d",
+        "replay_verified": true
+      },
+      "ss01_path_traversal_sanitizer": {
+        "merkle_sha256": "79d4428b40a679e7a3ce32e06f095c68874adffb649191e933182ac3b27dbcbe",
+        "replay_verified": true
+      },
+      "ss02_hmac_webhook_verifier": {
+        "merkle_sha256": "cf5b54892ac1da670093dcb00d9c8409332c63494a4519baee29102ed0aa5483",
+        "replay_verified": true
+      },
+      "ss03_fsm_protocol_validator": {
+        "merkle_sha256": "8caae7e913a3b1475bff75dbb7ee4319b96a9ed8c9284317045265c64a8c0e2b",
+        "replay_verified": true
+      },
+      "ss04_dag_topo_scheduler": {
+        "merkle_sha256": "5b612863d2ef195fb30bbbe43e781bbadd5964b6d0f782beaf9d88675e399a96",
+        "replay_verified": true
+      },
+      "ss05_consistent_hash_ring": {
+        "merkle_sha256": "228a593f857fd3ccf3ef4c950db9127ed5a85437bbeb1aaac9b30ad04d4d2c83",
+        "replay_verified": true
+      },
+      "ss06_secret_redaction_filter": {
+        "merkle_sha256": "e1ff4a6fc37b7cf4e9e8f0087e4dd69d2151f4012c9f5da6a51312393364bdfe",
+        "replay_verified": true
+      }
+    },
+    "non_oracle_replay_merkle_verified": 24,
+    "replay_merkle_verified": 24,
+    "reset_merkle_verified": 24,
+    "total": 24
+  },
+  "methodology_disclosure": "`oracle_gold_patch_certification` replays curated gold patches solely to certify 24/24 task solvability, Merkle reset/replay determinism, and SFT/DPO dataset synthesis (NOT a blind OOD solver). `non_oracle_heuristic_baseline` runs HeuristicWorkspaceRepairAgent with ZERO access to gold_patches or naive_patches; plug in OpenAICompatibleWorkspaceAgent for live LLM evaluation.",
+  "naive_single_edit_agent": {
+    "by_difficulty": {
+      "easy": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 8,
+        "total": 8
+      },
+      "hard": {
+        "fail": 5,
+        "partial": 3,
+        "pass": 0,
+        "total": 8
+      },
+      "medium": {
+        "fail": 4,
+        "partial": 4,
+        "pass": 0,
+        "total": 8
+      }
+    },
+    "by_domain": {
+      "backend_concurrency": {
+        "fail": 1,
+        "partial": 3,
+        "pass": 2,
+        "total": 6
+      },
+      "cli_config_parsing": {
+        "fail": 4,
+        "partial": 0,
+        "pass": 2,
+        "total": 6
+      },
+      "data_etl_schema": {
+        "fail": 2,
+        "partial": 2,
+        "pass": 2,
+        "total": 6
+      },
+      "systems_security_verification": {
+        "fail": 2,
+        "partial": 2,
+        "pass": 2,
+        "total": 6
+      }
+    },
+    "by_split": {
+      "ood_eval": {
+        "fail": 2,
+        "partial": 6,
+        "pass": 0,
+        "total": 8
+      },
+      "train": {
+        "fail": 7,
+        "partial": 1,
+        "pass": 8,
+        "total": 16
+      }
+    },
+    "mean_estimated_tokens": 705.6,
+    "mean_rubric_score": 0.4444,
+    "mean_steps": 5.08,
+    "pass_count": 8,
+    "pass_rate_pct": 33.33,
+    "status_counts": {
+      "FAIL": 9,
+      "PARTIAL": 7,
+      "PASS": 8
+    },
+    "total": 24
+  },
+  "non_oracle_heuristic_baseline": {
+    "by_difficulty": {
+      "easy": {
+        "fail": 0,
+        "partial": 2,
+        "pass": 6,
+        "total": 8
+      },
+      "hard": {
+        "fail": 4,
+        "partial": 1,
+        "pass": 3,
+        "total": 8
+      },
+      "medium": {
+        "fail": 3,
+        "partial": 1,
+        "pass": 4,
+        "total": 8
+      }
+    },
+    "by_domain": {
+      "backend_concurrency": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 6,
+        "total": 6
+      },
+      "cli_config_parsing": {
+        "fail": 4,
+        "partial": 0,
+        "pass": 2,
+        "total": 6
+      },
+      "data_etl_schema": {
+        "fail": 1,
+        "partial": 3,
+        "pass": 2,
+        "total": 6
+      },
+      "systems_security_verification": {
+        "fail": 2,
+        "partial": 1,
+        "pass": 3,
+        "total": 6
+      }
+    },
+    "by_split": {
+      "ood_eval": {
+        "fail": 2,
+        "partial": 2,
+        "pass": 4,
+        "total": 8
+      },
+      "train": {
+        "fail": 5,
+        "partial": 2,
+        "pass": 9,
+        "total": 16
+      }
+    },
+    "mean_estimated_tokens": 652.6,
+    "mean_rubric_score": 0.625,
+    "mean_steps": 5.33,
+    "pass_count": 13,
+    "pass_rate_pct": 54.17,
+    "status_counts": {
+      "FAIL": 7,
+      "PARTIAL": 4,
+      "PASS": 13
+    },
+    "total": 24
+  },
+  "oracle_gold_patch_certification": {
+    "by_difficulty": {
+      "easy": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 8,
+        "total": 8
+      },
+      "hard": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 8,
+        "total": 8
+      },
+      "medium": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 8,
+        "total": 8
+      }
+    },
+    "by_domain": {
+      "backend_concurrency": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 6,
+        "total": 6
+      },
+      "cli_config_parsing": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 6,
+        "total": 6
+      },
+      "data_etl_schema": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 6,
+        "total": 6
+      },
+      "systems_security_verification": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 6,
+        "total": 6
+      }
+    },
+    "by_split": {
+      "ood_eval": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 8,
+        "total": 8
+      },
+      "train": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 16,
+        "total": 16
+      }
+    },
+    "mean_estimated_tokens": 1282.3,
+    "mean_rubric_score": 1.0,
+    "mean_steps": 9.33,
+    "pass_count": 24,
+    "pass_rate_pct": 100.0,
+    "status_counts": {
+      "PASS": 24
+    },
+    "total": 24
+  },
+  "pro_multiturn_solver": {
+    "by_difficulty": {
+      "easy": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 8,
+        "total": 8
+      },
+      "hard": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 8,
+        "total": 8
+      },
+      "medium": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 8,
+        "total": 8
+      }
+    },
+    "by_domain": {
+      "backend_concurrency": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 6,
+        "total": 6
+      },
+      "cli_config_parsing": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 6,
+        "total": 6
+      },
+      "data_etl_schema": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 6,
+        "total": 6
+      },
+      "systems_security_verification": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 6,
+        "total": 6
+      }
+    },
+    "by_split": {
+      "ood_eval": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 8,
+        "total": 8
+      },
+      "train": {
+        "fail": 0,
+        "partial": 0,
+        "pass": 16,
+        "total": 16
+      }
+    },
+    "mean_estimated_tokens": 1282.3,
+    "mean_rubric_score": 1.0,
+    "mean_steps": 9.33,
+    "pass_count": 24,
+    "pass_rate_pct": 100.0,
+    "status_counts": {
+      "PASS": 24
+    },
+    "total": 24
+  },
+  "seed_baseline": {
+    "pass_count": 0,
+    "pass_rate_pct": 0.0,
+    "total": 24
+  }
+}
