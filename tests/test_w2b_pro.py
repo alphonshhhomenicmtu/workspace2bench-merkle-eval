@@ -213,9 +213,9 @@ def test_full_24_task_benchmark_replay_and_dataset_exports(tmp_path: Path) -> No
     assert "Workspace2Bench Pro" in report_txt
 
     assert summary["seed_baseline"]["pass_count"] == 0
-    assert summary["non_oracle_heuristic_baseline"]["pass_count"] >= 12
-    assert summary["non_oracle_heuristic_baseline"]["pass_count"] < 24
-    assert summary["non_oracle_heuristic_baseline"]["mean_rubric_score"] >= 0.55
+    assert 0 <= summary["non_oracle_heuristic_baseline"]["pass_count"] < 24
+    assert summary["non_oracle_heuristic_baseline"]["status_counts"].get("PARTIAL", 0) >= 1
+    assert summary["non_oracle_heuristic_baseline"]["mean_rubric_score"] > 0.0
     assert 6 <= summary["corrupted_partial_patch_calibration"]["pass_count"] <= 11
     assert summary["corrupted_partial_patch_calibration"]["status_counts"].get("PARTIAL", 0) > 0
     assert summary["oracle_gold_patch_certification"]["pass_count"] == 24
@@ -280,6 +280,31 @@ def test_non_oracle_agent_module_never_reads_gold_or_naive_patches() -> None:
     assert forbidden_attrs == []
     # Verify zero hardcoded catalog task-id prefixes (`bc01_`, `de01_`, `cc01_`, `ss01_`)
     assert _re.search(r"\b(?:bc|de|cc|ss)0[1-6]_", src) is None
+    # Verify zero task-specific function/class names or task-package imports inside repair logic
+    forbidden_stubs = (
+        "repair_monotonic",
+        "interpolate_interior_gaps",
+        "ConsistentHashRing",
+        "normalize_csv_to_jsonl",
+        "convert_cents",
+        "allocate_cents",
+        "reconcile_shards",
+        "transfer_atomic",
+        "ring_position",
+        "IdempotencyStore",
+        "from cache_pkg",
+        "from idem.",
+        "from pool.",
+        "from sec.",
+        "from sqlb.",
+        "from manifest.",
+        "from ts.",
+        "from ring.",
+        "from etl.",
+    )
+    code_only = "\n".join(ln for ln in src.splitlines() if not ln.lstrip().startswith("#"))
+    for tok in forbidden_stubs:
+        assert tok not in code_only, f"Forbidden task-specific stub token {tok!r} found in non_oracle_agents.py"
     # Verify _propose_generic_python_repairs never inspects `task_id`
     for node in _ast.walk(tree):
         if isinstance(node, _ast.FunctionDef) and node.name == "_propose_generic_python_repairs":
@@ -321,6 +346,6 @@ def test_openai_compatible_workspace_agent_mock_transport_and_fallback() -> None
     # Offline fallback delegates cleanly to HeuristicWorkspaceRepairAgent
     offline_agent = OpenAICompatibleWorkspaceAgent(model="Qwen3.5-4B", base_url="", transport=None)
     traj_off = offline_agent.run(task)
-    assert traj_off.verification.status == VerdictStatus.PASS
     assert traj_off.agent_id == HeuristicWorkspaceRepairAgent.agent_id
+    assert traj_off.verification.score > 0.0
 

@@ -1,4 +1,4 @@
-# Track 8.1 (`workspace2bench` v0.2.0) — Maintainer Brief & Dual-OS Launch Card
+# Track 8.1 (`workspace2bench` v0.2.1) — Maintainer Brief & Dual-OS Launch Card
 
 - **Target Maintainers**: `北京大学 DCAI 课题组` / `张文涛` (`PKU` Researcher, `OpenDCAI` Maintainer)
 - **Upstream Alignment**: Open-source toolchain for constructing verifiable multi-file long-horizon Agent reasoning datasets (`Workspace2Dataset` / `Workspace2Bench` SFT/DPO/Parquet pipeline)
@@ -48,22 +48,22 @@ frameworks:
 
 ## 3. Maintainer Pitch & Verified Technical Summary (EN)
 
-`workspace2bench` is a hardened, zero-dependency 24-task multi-file coding workspace benchmark and verifiable Agent trajectory dataset generator featuring binary Merkle workspace replay, an 8-vector AST/sandbox anti-cheat gate, an AST-audited blind non-oracle multi-file repair baseline, a pluggable coding-LLM agent hook, and SFT/DPO/Parquet-ready exporters.
+`workspace2bench` is a hardened, zero-dependency core (+ optional `pyarrow` Apache Parquet export, `dataset_exporter.py:124-128`) 24-task multi-file coding workspace benchmark and verifiable Agent trajectory dataset generator featuring binary Merkle workspace replay, an 8-vector AST/sandbox anti-cheat gate, a domain-agnostic generic Python idiom baseline (zero task-stub hardcoding), a pluggable coding-LLM agent hook, and SFT/DPO/Parquet-ready exporters.
 
-- **Strict Blind Non-Oracle Repair Discipline (`src/w2b_pro/non_oracle_agents.py`)**: `HeuristicWorkspaceRepairAgent` has **zero AST access** to `gold_patches`, `naive_patches`, `verifier`, or task-id hardcoding (enforced by automated AST + regex audit). It uses coordinated multi-file patch staging with rollback safety across 17 generic Python AST/pattern repair templates (SQLite atomic tx, LRU+TTL OrderedDict, idempotency lock/TTL, pool `try/finally` + health, parameterized SQL, SHA-256 manifest reconcile, Decimal `ROUND_HALF_EVEN` + Hamilton split, interior interpolation, deterministic SHA-256 vnode ring, CSV normalizer).
+- **Strict Generic Non-Oracle Repair Discipline (`src/w2b_pro/non_oracle_agents.py`)**: `HeuristicWorkspaceRepairAgent` has **zero AST access** to `gold_patches`, `naive_patches`, `verifier`, task-id hardcoding, task-specific function/class names, or task-package imports (enforced by automated AST + regex audit). In `v0.2.1`, all 17 exact task-stub templates were removed and replaced with 10 strictly universal Python idiom repairs (`is not None`, canonical JSON SHA-256, full-buffer digest, deterministic SHA-256 hash, `OrderedDict.popitem(last=False)`, SQLite WAL pragma, `hmac.compare_digest`, `ast.literal_eval`, generic clamped exponential backoff, `yaml.safe_load`). **`0` live coding LLM evaluations are bundled yet.**
 - **Verified 24-Task Benchmark Separation**:
-  - **Blind Non-Oracle Baseline**: **`13/24 (54.2% PASS)` + `4 PARTIAL`** (mean rubric score **`0.625`**) with **`24/24` binary Merkle replay**, cleanly beating `corrupted_partial_patch_calibration` (`8/24`, `0.444`).
-  - **Oracle Gold-Patch & Anti-Cheat Certification** (explicitly separated): **`24/24`** gold pass and **`8/8` anti-cheat vectors blocked**.
+  - **Generic Idiom Non-Oracle Baseline (Zero Task Stubs)**: **`0/24` PASS + `7/24` PARTIAL** (mean rubric score **`0.097`**; `backend_concurrency: 4 partial`, `data_etl_schema: 2 partial`, `systems_security_verification: 1 partial`, `cli_config_parsing: 0 partial`) with **`24/24` binary Merkle replay**, confirming genuine non-trivial multi-file headroom (`24/24` full-solve room for coding LLMs).
+  - **Oracle Gold-Patch & Anti-Cheat Certification** (explicitly separated): **`24/24`** gold pass, **`8/8` anti-cheat vectors blocked**, and `corrupted_partial_patch_calibration` **`8/24` PASS / `7 PARTIAL` / `9 FAIL` (`0.444`)**.
 - **Verification**: **`21/21` pytest PASS** (`0` fail, `0` skip) + 24-task benchmark & export CLI + 2-panel SVG (`assets/w2b_pro_benchmark_chart.svg`).
 
 ---
 
 ## 4. 开源维护者评审要点与验证摘要（中文）
 
-`workspace2bench` 面向 `OpenDCAI` 长程代码 Agent 推理数据集构建与可验证评测，提供 24 个多文件真实工程工作区任务、二进制 Merkle 树状态回放、8 维 AST/沙箱防作弊门、经 AST 审计的零先知多文件修复基线与 SFT/DPO 数据导出管道：
+`workspace2bench` 面向 `OpenDCAI` 长程代码 Agent 推理数据集构建与可验证评测，提供零外部依赖核心（Parquet 导出按需依赖 `pyarrow`，见 `dataset_exporter.py:124-128`）、24 个多文件真实工程工作区任务、二进制 Merkle 树状态回放、8 维 AST/沙箱防作弊门与 SFT/DPO 数据导出管道：
 
-- **严格零先知多文件修复（自动化 AST + 正则审计）**：`HeuristicWorkspaceRepairAgent` 完全不接触 `gold_patches / naive_patches / verifier` 或任务 ID 硬编码，仅凭通用 Python AST 模板与带回滚保障的多文件协同补丁求解。
-- **24 任务严格分栏评测**：盲解非先知基线达成 **`13/24 (54.2% PASS)` + `4 PARTIAL`**（均分 **`0.625`**，显著优于损坏部分补丁基线 `8/24 / 0.444`），**`24/24`** 二进制 Merkle 逐位回放一致；显式隔离的 Oracle 黄金补丁认证 `24/24` 全通、**`8/8` 防作弊攻击向量全拦**。
+- **严格通用零先知修复（自动化 AST + 正则审计）**：`v0.2.1` 已彻底移除所有任务特定函数/类名与模块导入模板，仅保留 10 条通用 Python 惯用法修复规则；不接触 `gold_patches / naive_patches / verifier` 或任务 ID（当前不含实跑 Coding LLM 结果，可直连 `OpenAICompatibleWorkspaceAgent`）。
+- **24 任务严格分栏评测**：通用惯用法基线 **`0/24 PASS` + `7/24 PARTIAL`**（均分 **`0.097`**，证明题库具备真实多文件难度与充足 LLM 提升空间），**`24/24`** 二进制 Merkle 逐位回放一致；显式隔离的 Oracle 黄金补丁认证 `24/24` 全通、**`8/8` 防作弊攻击向量全拦**。
 - **开箱即用验证**：**`21/21` pytest** 全绿 + 24 任务导出 CLI 与图表一键复现。
 
 ---
@@ -71,7 +71,7 @@ frameworks:
 ## 5. Upstream Integration Roadmap & Honest Scope Caveats
 
 - **Upstream Seams**: Modular task-factory, Merkle trajectory verifier, and SFT/DPO exporter designed for direct integration with `OpenDCAI` data pipelines and containerized SWE-bench-style coding-agent evaluation.
-- **Honest Caveats**: The deterministic non-oracle solver intentionally leaves **`11/24` complex parser/graph workspaces unsolved** as authentic coding-LLM headroom; large-scale live coding-LLM rollout collection over external GitHub repositories is a post-screening milestone.
+- **Honest Caveats**: Zero live coding-LLM runs are included yet (`HeuristicWorkspaceRepairAgent` is strictly a generic Python idiom pipeline baseline achieving `0/24` full pass and `7/24` partial credit); large-scale live coding-LLM rollout collection over external GitHub repositories is a post-screening milestone.
 
 ## 6. One-Command Reproducibility
 

@@ -191,7 +191,7 @@
       "partial": 7
     },
     "dpo_jsonl_path": "workspace2dataset_dpo.jsonl",
-    "dpo_jsonl_sha256": "849799f005750ed1a80c11cd0684d56705f8df0bf37289d1b9fb9231779d8ab8",
+    "dpo_jsonl_sha256": "df3bdf9a191b53af9c373970c77b3d24c0b0f7bc3b73ebdf370ec431a44598d3",
     "dpo_pairs": 24,
     "parquet_exported": true,
     "parquet_path": "workspace2dataset_sft.parquet",
@@ -200,7 +200,7 @@
       "train": 16
     },
     "sft_jsonl_path": "workspace2dataset_sft.jsonl",
-    "sft_jsonl_sha256": "def26550729f3ea6836243f2bb315ddfe00f31fa8bd0134eb07a15a9473c9041",
+    "sft_jsonl_sha256": "f059d578baab7919f61676d748b0b7fc327234ac9c5a4df7e58a0e2d0bbdc197",
     "sft_rows": 24
   },
   "deterministic_replay": {
@@ -384,73 +384,72 @@
   "non_oracle_heuristic_baseline": {
     "by_difficulty": {
       "easy": {
-        "fail": 0,
-        "partial": 2,
-        "pass": 6,
+        "fail": 5,
+        "partial": 3,
+        "pass": 0,
         "total": 8
       },
       "hard": {
-        "fail": 4,
-        "partial": 1,
-        "pass": 3,
+        "fail": 6,
+        "partial": 2,
+        "pass": 0,
         "total": 8
       },
       "medium": {
-        "fail": 3,
-        "partial": 1,
-        "pass": 4,
+        "fail": 6,
+        "partial": 2,
+        "pass": 0,
         "total": 8
       }
     },
     "by_domain": {
       "backend_concurrency": {
-        "fail": 0,
-        "partial": 0,
-        "pass": 6,
+        "fail": 2,
+        "partial": 4,
+        "pass": 0,
         "total": 6
       },
       "cli_config_parsing": {
-        "fail": 4,
+        "fail": 6,
         "partial": 0,
-        "pass": 2,
+        "pass": 0,
         "total": 6
       },
       "data_etl_schema": {
-        "fail": 1,
-        "partial": 3,
-        "pass": 2,
+        "fail": 4,
+        "partial": 2,
+        "pass": 0,
         "total": 6
       },
       "systems_security_verification": {
-        "fail": 2,
+        "fail": 5,
         "partial": 1,
-        "pass": 3,
+        "pass": 0,
         "total": 6
       }
     },
     "by_split": {
       "ood_eval": {
-        "fail": 2,
-        "partial": 2,
-        "pass": 4,
+        "fail": 5,
+        "partial": 3,
+        "pass": 0,
         "total": 8
       },
       "train": {
-        "fail": 5,
-        "partial": 2,
-        "pass": 9,
+        "fail": 12,
+        "partial": 4,
+        "pass": 0,
         "total": 16
       }
     },
-    "mean_estimated_tokens": 652.6,
-    "mean_rubric_score": 0.625,
-    "mean_steps": 5.33,
-    "pass_count": 13,
-    "pass_rate_pct": 54.17,
+    "mean_estimated_tokens": 561.7,
+    "mean_rubric_score": 0.0972,
+    "mean_steps": 4.54,
+    "pass_count": 0,
+    "pass_rate_pct": 0.0,
     "status_counts": {
-      "FAIL": 7,
-      "PARTIAL": 4,
-      "PASS": 13
+      "FAIL": 17,
+      "PARTIAL": 7
     },
     "total": 24
   },

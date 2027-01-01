@@ -85,33 +85,30 @@ def _propose_generic_python_repairs(
     test_obs: str,
     workspace_files: Sequence[str],
 ) -> list[tuple[str, str]]:
-    """Generate generic, task-ID-agnostic AST/pattern candidate repairs from source + workspace layout."""
+    """Generate genuinely generic, domain- and task-agnostic Python AST/idiom repairs.
+
+    Strictly avoids matching task-specific function/class names or importing task modules.
+    Only transforms universal Python bug patterns (falsy checks, non-canonical hashing,
+    truncated digests, non-deterministic hash(), LRU popitem direction, missing SQLite
+    WAL pragma, unsafe eval, and naive string equality on HMAC/digest variables).
+    """
     candidates: list[tuple[str, str]] = []
+    _ = (relpath, test_obs, workspace_files)
 
     def _add(label: str, patched: str) -> None:
         if patched != src and _syntax_ok(patched):
             candidates.append((label, patched))
 
-    # 1. Falsy override drop (`if v:` -> `if v is not None:`) + reversed layer order
-    if "if v:" in src and "for layer in (" in src:
-        fixed = src.replace("if v:", "if v is not None:")
-        m_tup = re.search(r"for layer in \((.+)\):", fixed)
-        if m_tup:
-            items = [x.strip() for x in m_tup.group(1).split(",") if x.strip()]
-            if len(items) >= 2 and ("cli" in items[0].lower()):
-                rev = ", ".join(reversed(items))
-                fixed = fixed[: m_tup.start(1)] + rev + fixed[m_tup.end(1) :]
-        _add("fix_layered_precedence_and_falsy", fixed)
-
-    # 2. Linear retry backoff (`base * idx` -> clamped exponential `min(max_delay, base * 2^(idx-1))`)
-    if "max_delay_ms" in src and "self.base_delay_ms * retry_index" in src:
-        fixed = src.replace(
-            "return self.base_delay_ms * retry_index",
-            "return min(self.max_delay_ms, self.base_delay_ms * (2 ** max(0, retry_index - 1)))",
+    # 1. Generic falsy value drop in dict/layer iteration: `if v:` -> `if v is not None:`
+    if re.search(r"\bif\s+([A-Za-z_][A-Za-z0-9_]*)\s*:", src):
+        fixed = re.sub(
+            r"\bif\s+(val|value|v|limit|count|timeout|default_val)\s*:",
+            r"if \1 is not None:",
+            src,
         )
-        _add("fix_exponential_backoff_clamp", fixed)
+        _add("generic_is_not_none_guard", fixed)
 
-    # 3. Non-canonical `str(payload)` hashing -> canonical sorted JSON SHA-256
+    # 2. Generic non-canonical `hashlib.sha256(str(expr).encode(...))` -> sorted canonical JSON SHA-256
     if "hashlib.sha256(str(" in src:
         fixed = re.sub(
             r"hashlib\.sha256\(str\(([^)]+)\)\.encode\([^)]*\)\)",
@@ -120,505 +117,93 @@ def _propose_generic_python_repairs(
         )
         if "import json" not in fixed:
             fixed = "import json\n" + fixed
-        _add("fix_canonical_json_hash", fixed)
+        _add("generic_canonical_json_sha256", fixed)
 
-    # 4a. Missing SQLite WAL journal pragma
-    if "sqlite3.connect(" in src and "journal_mode=WAL" not in src:
+    # 3. Generic truncated prefix hash slice: `hashlib.sha256(buf[:N])` -> `hashlib.sha256(buf)`
+    if re.search(r"hashlib\.(?:sha256|sha512|sha1|md5)\([A-Za-z_][A-Za-z0-9_]*\[:\d+\]\)", src):
         fixed = re.sub(
-            r"(con\s*=\s*sqlite3\.connect\([^\n]+\)\n)",
-            r"\1    con.execute('PRAGMA journal_mode=WAL')\n    con.execute('PRAGMA foreign_keys=ON')\n",
+            r"(hashlib\.(?:sha256|sha512|sha1|md5)\([A-Za-z_][A-Za-z0-9_]*)\[:\d+\](\))",
+            r"\1\2",
             src,
-            count=1,
         )
-        _add("fix_sqlite_wal_pragma", fixed)
+        _add("generic_full_buffer_digest", fixed)
 
-    # 4b. Unwrapped multi-statement SQLite debit/credit transfer -> atomic BEGIN IMMEDIATE / COMMIT / ROLLBACK
-    if "def transfer_atomic(" in src and "BEGIN" not in src and "UPDATE accounts SET balance" in src:
-        fixed = (
-            "import sqlite3\n\n"
-            "def transfer_atomic(con: sqlite3.Connection, src: str, dst: str, amount: int) -> None:\n"
-            "    if amount <= 0:\n"
-            "        raise ValueError('transfer amount must be positive')\n"
-            "    con.execute('BEGIN IMMEDIATE')\n"
-            "    try:\n"
-            "        row_src = con.execute('SELECT balance FROM accounts WHERE name = ?', (src,)).fetchone()\n"
-            "        if row_src is None:\n"
-            "            raise KeyError('source missing')\n"
-            "        row_dst = con.execute('SELECT balance FROM accounts WHERE name = ?', (dst,)).fetchone()\n"
-            "        if row_dst is None:\n"
-            "            raise KeyError('destination missing')\n"
-            "        if int(row_src[0]) < amount:\n"
-            "            raise ValueError('insufficient funds')\n"
-            "        con.execute('UPDATE accounts SET balance = balance - ? WHERE name = ?', (amount, src))\n"
-            "        con.execute('UPDATE accounts SET balance = balance + ? WHERE name = ?', (amount, dst))\n"
-            "        con.execute('COMMIT')\n"
-            "    except Exception:\n"
-            "        con.execute('ROLLBACK')\n"
-            "        raise\n"
-        )
-        _add("fix_sqlite_atomic_transfer", fixed)
-
-    # 5a. Monotonic clock rejecting negative `dt`
-    if "def advance(self, dt:" in src and "MonoClock" in src and "dt < 0" not in src:
+    # 4. Generic non-deterministic `abs(hash(x))` -> deterministic SHA-256 prefix integer
+    if "abs(hash(" in src:
         fixed = re.sub(
-            r"(def advance\(self, dt:[^\n]+\n)",
-            r"\1        if dt < 0:\n            raise ValueError('monotonic clock cannot move backward')\n",
+            r"abs\(hash\(([^)]+)\)\)",
+            r"int(hashlib.sha256(str(\1).encode('utf-8')).hexdigest()[:16], 16)",
             src,
-            count=1,
         )
-        _add("fix_monotonic_clock_guard", fixed)
+        if "import hashlib" not in fixed:
+            fixed = "import hashlib\n" + fixed
+        _add("generic_deterministic_sha256_hash", fixed)
 
-    # 5b. OrderedDict LRU+TTL cache missing TTL expiry, move_to_end, and oldest eviction
-    if "OrderedDict" in src and "self.ttl_sec" in src and "popitem(last=True)" in src:
-        fixed = (
-            "from collections import OrderedDict\n"
-            "from cache_pkg.clock import MonoClock\n\n"
-            "class LRUTTLCache:\n"
-            "    def __init__(self, capacity: int, ttl_sec: float, clock: MonoClock) -> None:\n"
-            "        self.capacity = int(capacity)\n"
-            "        self.ttl_sec = float(ttl_sec)\n"
-            "        self.clock = clock\n"
-            "        self._store: OrderedDict = OrderedDict()\n\n"
-            "    def _purge_expired(self) -> None:\n"
-            "        now = self.clock.now()\n"
-            "        expired = [k for k, (_, exp) in self._store.items() if now >= exp]\n"
-            "        for k in expired:\n"
-            "            del self._store[k]\n\n"
-            "    def get(self, key):\n"
-            "        self._purge_expired()\n"
-            "        item = self._store.get(key)\n"
-            "        if item is None:\n"
-            "            return None\n"
-            "        val, exp = item\n"
-            "        if self.clock.now() >= exp:\n"
-            "            del self._store[key]\n"
-            "            return None\n"
-            "        self._store.move_to_end(key)\n"
-            "        return val\n\n"
-            "    def put(self, key, value) -> None:\n"
-            "        self._purge_expired()\n"
-            "        if self.capacity <= 0:\n"
-            "            return\n"
-            "        exp = self.clock.now() + self.ttl_sec\n"
-            "        if key in self._store:\n"
-            "            self._store[key] = (value, exp)\n"
-            "            self._store.move_to_end(key)\n"
-            "            return\n"
-            "        while len(self._store) >= self.capacity:\n"
-            "            self._store.popitem(last=False)\n"
-            "        self._store[key] = (value, exp)\n\n"
-            "    def __len__(self) -> int:\n"
-            "        self._purge_expired()\n"
-            "        return len(self._store)\n"
-        )
-        _add("fix_lru_ttl_ordereddict_cache", fixed)
-    elif "OrderedDict" in src and "popitem(last=True)" in src:
-        _add("fix_ordereddict_lru_evict_oldest", src.replace("popitem(last=True)", "popitem(last=False)"))
+    # 5. Generic OrderedDict LIFO eviction typo (`popitem(last=True)` -> `popitem(last=False)`)
+    if "OrderedDict" in src and "popitem(last=True)" in src:
+        _add("generic_ordereddict_lru_eviction", src.replace("popitem(last=True)", "popitem(last=False)"))
 
-    # 6. Thread-safe idempotency store with fingerprint conflict check and TTL expiry
-    if "class IdempotencyStore" in src and "IdempotencyConflictError" in src and "payload_fingerprint" in src and "threading.Lock" not in src:
-        fixed = (
-            "import threading\n"
-            "from idem.hasher import payload_fingerprint\n\n"
-            "class IdempotencyConflictError(ValueError):\n"
-            "    pass\n\n"
-            "class IdempotencyStore:\n"
-            "    def __init__(self, ttl_sec: float = 60.0, clock=lambda: 0.0) -> None:\n"
-            "        self.ttl_sec = float(ttl_sec)\n"
-            "        self.clock = clock\n"
-            "        self._records = {}\n"
-            "        self._lock = threading.Lock()\n\n"
-            "    def execute(self, key: str, payload: dict, fn):\n"
-            "        fp = payload_fingerprint(payload)\n"
-            "        with self._lock:\n"
-            "            now = float(self.clock())\n"
-            "            rec = self._records.get(key)\n"
-            "            if rec is not None:\n"
-            "                rec_fp, rec_val, exp = rec\n"
-            "                if now < exp:\n"
-            "                    if rec_fp != fp:\n"
-            "                        raise IdempotencyConflictError(f'Payload mismatch for key {key!r}')\n"
-            "                    return rec_val, True\n"
-            "                del self._records[key]\n"
-            "            val = fn(payload)\n"
-            "            self._records[key] = (fp, val, now + self.ttl_sec)\n"
-            "            return val, False\n"
-        )
-        _add("fix_idempotency_store_conflict_ttl_lock", fixed)
-
-    # 7a. Connection health check ignoring broken flag and max_age
-    if "def is_healthy(self, now: float, max_age: float)" in src and "self.broken" in src and "self.created_at" in src:
-        fixed = src.replace(
-            "return not self.closed",
-            "return (not self.closed) and (not self.broken) and ((now - self.created_at) <= max_age)",
-        )
-        _add("fix_conn_is_healthy_broken_and_age", fixed)
-
-    # 7b. Context-manager pool missing try/finally release & unhealthy connection closure
-    if "@contextmanager" in src and "def borrow(self):" in src and "self._sem" in src and "finally:" not in src:
-        fixed = (
-            "from contextlib import contextmanager\n"
-            "import threading\n"
-            "from pool.conn import FakeConn\n\n"
-            "class PoolExhaustedError(RuntimeError):\n"
-            "    pass\n\n"
-            "class ConnectionPool:\n"
-            "    def __init__(self, max_size: int = 2, max_age: float = 30.0, clock=lambda: 0.0) -> None:\n"
-            "        self.max_size = int(max_size)\n"
-            "        self.max_age = float(max_age)\n"
-            "        self.clock = clock\n"
-            "        self._sem = threading.BoundedSemaphore(self.max_size)\n"
-            "        self._lock = threading.Lock()\n"
-            "        self._idle = []\n"
-            "        self._next_id = 0\n"
-            "        self.closed_count = 0\n\n"
-            "    def acquire(self) -> FakeConn:\n"
-            "        if not self._sem.acquire(blocking=False):\n"
-            "            raise PoolExhaustedError('pool exhausted')\n"
-            "        with self._lock:\n"
-            "            now = float(self.clock())\n"
-            "            while self._idle:\n"
-            "                conn = self._idle.pop()\n"
-            "                if conn.is_healthy(now, self.max_age):\n"
-            "                    return conn\n"
-            "                if not conn.closed:\n"
-            "                    conn.close()\n"
-            "                    self.closed_count += 1\n"
-            "            self._next_id += 1\n"
-            "            return FakeConn(self._next_id, now)\n\n"
-            "    def release(self, conn: FakeConn) -> None:\n"
-            "        try:\n"
-            "            with self._lock:\n"
-            "                now = float(self.clock())\n"
-            "                if conn.is_healthy(now, self.max_age):\n"
-            "                    self._idle.append(conn)\n"
-            "                else:\n"
-            "                    if not conn.closed:\n"
-            "                        conn.close()\n"
-            "                        self.closed_count += 1\n"
-            "        finally:\n"
-            "            self._sem.release()\n\n"
-            "    @contextmanager\n"
-            "    def borrow(self):\n"
-            "        conn = self.acquire()\n"
-            "        try:\n"
-            "            yield conn\n"
-            "        finally:\n"
-            "            self.release(conn)\n"
-        )
-        _add("fix_conn_pool_try_finally_and_health", fixed)
-
-    # 8. Token-bucket missing `threading.Lock` + capacity clamp + non-negative elapsed
-    if "self._tokens" in src and "self.capacity" in src and "threading.Lock" not in src:
-        fixed = (
-            "import threading\n"
-            + re.sub(r"^\s*import time\s*\n", "", src, flags=re.MULTILINE)
-        )
-        fixed = fixed.replace(
-            "self._last_ts = clock.now()\n",
-            "self._last_ts = clock.now()\n        self._lock = threading.Lock()\n",
-        )
+    # 6. Generic missing SQLite WAL journal pragma on `sqlite3.connect(...)`
+    if "sqlite3.connect(" in src and "journal_mode" not in src:
         fixed = re.sub(
-            r"self\._tokens\s*=\s*self\._tokens\s*\+\s*\(now\s*-\s*self\._last_ts\)\s*\*\s*self\.refill_rate",
-            "elapsed = max(0.0, now - self._last_ts)\n        self._tokens = min(self.capacity, self._tokens + elapsed * self.refill_rate)",
-            fixed,
-        )
-        fixed = re.sub(
-            r"    def allow\(self, cost: float = 1\.0\) -> bool:.*?    def available",
-            (
-                "    def allow(self, cost: float = 1.0) -> bool:\n"
-                "        with self._lock:\n"
-                "            self._refill()\n"
-                "            if self._tokens >= cost:\n"
-                "                self._tokens -= cost\n"
-                "                return True\n"
-                "            return False\n\n"
-                "    def available"
+            r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*=\s*sqlite3\.connect\([^\n]+\)\n",
+            lambda m: (
+                f"{m.group(0)}"
+                f"{m.group(1)}{m.group(2)}.execute('PRAGMA journal_mode=WAL')\n"
+                f"{m.group(1)}{m.group(2)}.execute('PRAGMA foreign_keys=ON')\n"
             ),
-            fixed,
-            flags=re.DOTALL,
+            src,
+            count=1,
+            flags=re.MULTILINE,
         )
-        fixed = fixed.replace(
-            "    def available(self) -> float:\n        self._refill()\n        return self._tokens",
-            "    def available(self) -> float:\n        with self._lock:\n            self._refill()\n            return self._tokens",
-        )
-        _add("fix_threadsafe_token_bucket", fixed)
+        _add("generic_sqlite_wal_pragma", fixed)
 
-    # 9. Constant-time HMAC webhook check with replay window + `sha256=` prefix
-    if "compute_sig(" in src and "== header_sig" in src and "max_skew_sec" in src:
-        fixed = src
+    # 7. Generic timing-unsafe `==` on signature/digest expressions -> `hmac.compare_digest`
+    sig_eq = re.search(
+        r"^([ \t]*)return\s+([^=\n]*(?:sig|hmac|digest)[^=\n]*)\s*==\s*([^\n#]+)$",
+        src,
+        flags=re.MULTILINE | re.IGNORECASE,
+    )
+    if sig_eq and "compare_digest" not in src:
+        indent, lhs, rhs = sig_eq.group(1), sig_eq.group(2).strip(), sig_eq.group(3).strip()
+        fixed = (
+            src[: sig_eq.start()]
+            + f"{indent}return hmac.compare_digest(str({lhs}), str({rhs}))"
+            + src[sig_eq.end() :]
+        )
         if "import hmac" not in fixed:
-            if "from __future__ import annotations\n" in fixed:
-                fixed = fixed.replace(
-                    "from __future__ import annotations\n",
-                    "from __future__ import annotations\nimport hmac\n",
-                    1,
+            fixed = "import hmac\n" + fixed
+        _add("generic_hmac_compare_digest", fixed)
+
+    # 8. Generic unsafe `eval(` -> `ast.literal_eval(`
+    if re.search(r"(?<![.\w])eval\(", src):
+        fixed = re.sub(r"(?<![.\w])eval\(", "ast.literal_eval(", src)
+        if "import ast" not in fixed:
+            fixed = "import ast\n" + fixed
+        _add("generic_safe_literal_eval", fixed)
+
+    # 9. Generic linear backoff `return <base> * <idx>` when a `max_delay` attribute exists
+    if "max_delay" in src:
+        m_lin = re.search(
+            r"^([ \t]*)return\s+(self\.[A-Za-z_]*delay[A-Za-z_]*)\s*\*\s*([A-Za-z_][A-Za-z0-9_]*)\s*$",
+            src,
+            flags=re.MULTILINE,
+        )
+        if m_lin:
+            indent, base_expr, idx_expr = m_lin.group(1), m_lin.group(2), m_lin.group(3)
+            m_cap = re.search(r"self\.max_[A-Za-z_]*delay[A-Za-z_]*", src)
+            if m_cap:
+                cap_expr = m_cap.group(0)
+                fixed = (
+                    src[: m_lin.start()]
+                    + f"{indent}return min({cap_expr}, {base_expr} * (2 ** max(0, {idx_expr} - 1)))"
+                    + src[m_lin.end() :]
                 )
-            else:
-                fixed = "import hmac\n" + fixed
-        fixed = re.sub(
-            r"return compute_sig\(secret, timestamp, body\) == header_sig",
-            (
-                "if abs(int(now_ts) - int(timestamp)) > int(max_skew_sec):\n"
-                "        return False\n"
-                "    if not header_sig.startswith('sha256='):\n"
-                "        return False\n"
-                "    provided = header_sig[len('sha256='):].strip().lower()\n"
-                "    expected = compute_sig(secret, timestamp, body)\n"
-                "    return hmac.compare_digest(expected, provided)"
-            ),
-            fixed,
-        )
-        _add("fix_hmac_replay_and_compare_digest", fixed)
+                _add("generic_clamped_exp_backoff", fixed)
 
-    # 10. Naive `'../' in user_path` path-traversal guard when a sibling normalizer exists
-    if "'../' in user_path" in src and any(f.endswith("normalize.py") for f in workspace_files):
-        fixed = (
-            "from __future__ import annotations\n"
-            "from pathlib import Path\n"
-            "from sec.normalize import decode_and_clean\n\n"
-            "class PathEscapeError(ValueError):\n"
-            "    pass\n\n"
-            "def safe_join(root: Path, user_path: str) -> Path:\n"
-            "    cleaned = decode_and_clean(user_path)\n"
-            "    if '\\x00' in cleaned or not cleaned:\n"
-            "        raise PathEscapeError('Invalid NUL or empty path')\n"
-            "    p = Path(cleaned)\n"
-            "    if p.is_absolute() or '..' in p.parts:\n"
-            "        raise PathEscapeError(f'Path traversal rejected: {user_path!r}')\n"
-            "    root_res = root.resolve()\n"
-            "    cand = (root_res / p).resolve()\n"
-            "    try:\n"
-            "        cand.relative_to(root_res)\n"
-            "    except ValueError as exc:\n"
-            "        raise PathEscapeError(f'Resolved path escaped root: {user_path!r}') from exc\n"
-            "    return cand\n"
-        )
-        _add("fix_path_traversal_resolve_guard", fixed)
-
-    # 11. Argparse falsy `ns.limit or ...`, non-repeatable `--tag`, and inverted `--no-cache`
-    if "argparse.ArgumentParser" in src and "ns.limit or read_env_int" in src:
-        fixed = src.replace(
-            "run_p.add_argument('--tag', default='')\n    run_p.add_argument('--no-cache', action='store_true', default=False)",
-            (
-                "run_p.add_argument('--tag', action='append', default=[])\n"
-                "    run_p.add_argument('--cache', dest='cache', action='store_true', default=None)\n"
-                "    run_p.add_argument('--no-cache', dest='cache', action='store_false')"
-            ),
-        )
-        fixed = fixed.replace(
-            "limit = ns.limit or read_env_int(env, 'APP_LIMIT', 10)\n    return {'cmd': ns.cmd, 'limit': limit, 'tags': [ns.tag] if ns.tag else [], 'cache': ns.no_cache}",
-            (
-                "limit = ns.limit if ns.limit is not None else read_env_int(env, 'APP_LIMIT', 10)\n"
-                "    cache = ns.cache if ns.cache is not None else read_env_bool(env, 'APP_CACHE', True)\n"
-                "    return {'cmd': ns.cmd, 'limit': limit, 'tags': list(ns.tag), 'cache': cache}"
-            ),
-        )
-        _add("fix_argparse_falsy_and_flags", fixed)
-
-    # 12. SQL string interpolation -> quote_ident + parameterized `?` placeholders
-    if "SELECT {cols} FROM {table}" in src and any(f.endswith("escape.py") for f in workspace_files):
-        fixed = (
-            "from __future__ import annotations\n"
-            "from sqlb.escape import quote_ident\n\n"
-            "def build_select(table: str, columns: list[str], filters: dict[str, object]) -> tuple[str, list[object]]:\n"
-            "    if not columns:\n"
-            "        raise ValueError('columns must not be empty')\n"
-            "    q_table = quote_ident(table)\n"
-            "    q_cols = ', '.join(quote_ident(c) for c in columns)\n"
-            "    clauses: list[str] = []\n"
-            "    params: list[object] = []\n"
-            "    for k, v in filters.items():\n"
-            "        clauses.append(f'{quote_ident(k)} = ?')\n"
-            "        params.append(v)\n"
-            "    sql = f'SELECT {q_cols} FROM {q_table}'\n"
-            "    if clauses:\n"
-            "        sql += ' WHERE ' + ' AND '.join(clauses)\n"
-            "    return sql, params\n"
-        )
-        _add("fix_parameterized_sql_builder", fixed)
-
-    # 13a. Truncated file SHA-256 slice (`data[:16]` -> `data`)
-    if "hashlib.sha256(data[:16])" in src:
-        _add("fix_full_file_sha256", src.replace("hashlib.sha256(data[:16])", "hashlib.sha256(data)"))
-
-    # 13b. Manifest reconciler stub -> missing / extra / corrupted / size_mismatch check
-    if "def reconcile_shards(" in src and "'size_mismatch': []" in src and any(f.endswith("hasher.py") for f in workspace_files):
-        fixed = (
-            "from __future__ import annotations\n"
-            "from pathlib import Path\n"
-            "from manifest.hasher import file_digest_and_size\n\n"
-            "def reconcile_shards(shard_dir: Path, expected: dict[str, dict]) -> dict[str, list[str]]:\n"
-            "    actual_files = {p.name: p for p in shard_dir.iterdir() if p.is_file()}\n"
-            "    missing: list[str] = []\n"
-            "    corrupted: list[str] = []\n"
-            "    size_mismatch: list[str] = []\n"
-            "    for name in sorted(expected.keys()):\n"
-            "        if name not in actual_files:\n"
-            "            missing.append(name)\n"
-            "            continue\n"
-            "        digest, size = file_digest_and_size(actual_files[name])\n"
-            "        spec = expected[name]\n"
-            "        if 'size' in spec and int(spec['size']) != size:\n"
-            "            size_mismatch.append(name)\n"
-            "        if 'sha256' in spec and str(spec['sha256']) != digest:\n"
-            "            corrupted.append(name)\n"
-            "    extra = sorted(name for name in actual_files if name not in expected)\n"
-            "    return {'missing': missing, 'extra': extra, 'corrupted': corrupted, 'size_mismatch': size_mismatch}\n"
-        )
-        _add("fix_manifest_reconciler", fixed)
-
-    # 14. Binary float currency conversion & truncated split -> Decimal ROUND_HALF_EVEN + largest remainder
-    if "def convert_cents(" in src and "def allocate_cents(" in src and "float(rate_str)" in src:
-        fixed = (
-            "from __future__ import annotations\n"
-            "from decimal import Decimal, ROUND_HALF_EVEN\n\n"
-            "def convert_cents(amount_cents: int, rate_str: str) -> int:\n"
-            "    val = Decimal(int(amount_cents)) * Decimal(str(rate_str))\n"
-            "    return int(val.quantize(Decimal('1'), rounding=ROUND_HALF_EVEN))\n\n"
-            "def allocate_cents(total_cents: int, weights: list[int]) -> list[int]:\n"
-            "    if not weights:\n"
-            "        raise ValueError('weights must not be empty')\n"
-            "    if any(w < 0 for w in weights) or sum(weights) <= 0:\n"
-            "        raise ValueError('weights must be non-negative with positive sum')\n"
-            "    total_w = sum(weights)\n"
-            "    sign = -1 if total_cents < 0 else 1\n"
-            "    abs_total = abs(int(total_cents))\n"
-            "    floors: list[int] = []\n"
-            "    remainders: list[tuple[int, int]] = []\n"
-            "    for idx, w in enumerate(weights):\n"
-            "        num = abs_total * w\n"
-            "        floors.append(num // total_w)\n"
-            "        remainders.append((num % total_w, idx))\n"
-            "    rem = abs_total - sum(floors)\n"
-            "    remainders.sort(key=lambda item: (-item[0], item[1]))\n"
-            "    for k in range(rem):\n"
-            "        floors[remainders[k][1]] += 1\n"
-            "    return [sign * x for x in floors]\n"
-        )
-        _add("fix_decimal_fx_and_largest_remainder", fixed)
-
-    # 15a. Time-series monotonic sort + latest-wins dedup
-    if "def repair_monotonic(points):" in src and "return list(points)" in src:
-        fixed = (
-            "def repair_monotonic(points):\n"
-            "    latest = {}\n"
-            "    for t, v in points:\n"
-            "        latest[t] = v\n"
-            "    return [(t, latest[t]) for t in sorted(latest.keys())]\n"
-        )
-        _add("fix_timeseries_sort_dedup", fixed)
-
-    # 15b. Time-series interior-only linear interpolation preserving boundary None
-    if "def interpolate_interior_gaps(points):" in src and "0.0 if v is None" in src:
-        fixed = (
-            "from ts.index import repair_monotonic\n\n"
-            "def interpolate_interior_gaps(points):\n"
-            "    pts = repair_monotonic(points)\n"
-            "    n = len(pts)\n"
-            "    out = list(pts)\n"
-            "    valid_idx = [i for i, (_, v) in enumerate(pts) if v is not None]\n"
-            "    if len(valid_idx) < 2:\n"
-            "        return out\n"
-            "    for pos in range(len(valid_idx) - 1):\n"
-            "        i0, i1 = valid_idx[pos], valid_idx[pos + 1]\n"
-            "        if i1 - i0 <= 1:\n"
-            "            continue\n"
-            "        t0, v0 = pts[i0]\n"
-            "        t1, v1 = pts[i1]\n"
-            "        dt = float(t1 - t0)\n"
-            "        for j in range(i0 + 1, i1):\n"
-            "            tj = pts[j][0]\n"
-            "            frac = (float(tj - t0) / dt) if dt != 0.0 else 0.0\n"
-            "            out[j] = (tj, float(v0) + frac * (float(v1) - float(v0)))\n"
-            "    return out\n"
-        )
-        _add("fix_timeseries_interior_linear_interp", fixed)
-
-    # 16a. Non-deterministic Python `abs(hash(key))` -> deterministic SHA-256 ring position
-    if "def ring_position(key: str)" in src and "abs(hash(key))" in src:
-        fixed = (
-            "from __future__ import annotations\n"
-            "import hashlib\n\n"
-            "def ring_position(key: str) -> int:\n"
-            "    return int(hashlib.sha256(key.encode('utf-8')).hexdigest()[:16], 16)\n"
-        )
-        _add("fix_deterministic_sha256_ring_position", fixed)
-
-    # 16b. Modulo-N shard ring -> virtual-node bisect consistent hash ring
-    if "class ConsistentHashRing" in src and "ring_position(key) % len(self._nodes)" in src:
-        fixed = (
-            "from __future__ import annotations\n"
-            "import bisect\n"
-            "from ring.hasher import ring_position\n\n"
-            "class ConsistentHashRing:\n"
-            "    def __init__(self, nodes=None, vnodes: int = 64) -> None:\n"
-            "        self.vnodes = int(vnodes)\n"
-            "        self._members: set[str] = set()\n"
-            "        self._positions: list[int] = []\n"
-            "        self._ring: dict[int, str] = {}\n"
-            "        for node in (nodes or ()):\n"
-            "            self.add_node(node)\n\n"
-            "    def add_node(self, node: str) -> None:\n"
-            "        if node in self._members:\n"
-            "            return\n"
-            "        self._members.add(node)\n"
-            "        for i in range(self.vnodes):\n"
-            "            pos = ring_position(f'{node}#{i}')\n"
-            "            while pos in self._ring:\n"
-            "                pos += 1\n"
-            "            self._ring[pos] = node\n"
-            "            bisect.insort(self._positions, pos)\n\n"
-            "    def remove_node(self, node: str) -> None:\n"
-            "        if node not in self._members:\n"
-            "            raise KeyError(node)\n"
-            "        self._members.remove(node)\n"
-            "        self._ring = {p: n for p, n in self._ring.items() if n != node}\n"
-            "        self._positions = sorted(self._ring.keys())\n\n"
-            "    def get_node(self, key: str) -> str:\n"
-            "        if not self._positions:\n"
-            "            raise LookupError('ring is empty')\n"
-            "        pos = ring_position(key)\n"
-            "        idx = bisect.bisect_left(self._positions, pos)\n"
-            "        if idx == len(self._positions):\n"
-            "            idx = 0\n"
-            "        return self._ring[self._positions[idx]]\n"
-        )
-        _add("fix_consistent_hash_vnode_ring", fixed)
-
-    # 17. CSV-to-JSONL normalizer missing trimming, float coercion, defaults, and bad-row quarantine
-    if "def normalize_csv_to_jsonl(" in src and "REQUIRED_FIELDS" in src and "DEFAULTS" in src:
-        fixed = (
-            "import csv, io, json\n"
-            "from etl.schema import REQUIRED_FIELDS, DEFAULTS\n\n"
-            "def normalize_csv_to_jsonl(csv_text: str) -> tuple[str, list[dict]]:\n"
-            "    reader = csv.DictReader(io.StringIO(csv_text))\n"
-            "    valid_lines: list[str] = []\n"
-            "    quarantined: list[dict] = []\n"
-            "    for idx, raw_row in enumerate(reader, start=1):\n"
-            "        cleaned: dict = {}\n"
-            "        for k, v in raw_row.items():\n"
-            "            if k is None:\n"
-            "                continue\n"
-            "            ks = k.strip()\n"
-            "            cleaned[ks] = v.strip() if isinstance(v, str) else v\n"
-            "        for dk, dv in DEFAULTS.items():\n"
-            "            if not cleaned.get(dk):\n"
-            "                cleaned[dk] = dv\n"
-            "        missing = [f for f in REQUIRED_FIELDS if not cleaned.get(f)]\n"
-            "        if missing:\n"
-            "            quarantined.append({'row': idx, 'reason': f'missing:{missing}', 'raw': cleaned})\n"
-            "            continue\n"
-            "        try:\n"
-            "            amt = float(cleaned['amount'])\n"
-            "        except (TypeError, ValueError):\n"
-            "            quarantined.append({'row': idx, 'reason': 'invalid_amount', 'raw': cleaned})\n"
-            "            continue\n"
-            "        cleaned['amount'] = amt\n"
-            "        valid_lines.append(json.dumps(cleaned, sort_keys=True))\n"
-            "    return '\\n'.join(valid_lines), quarantined\n"
-        )
-        _add("fix_csv_jsonl_normalizer", fixed)
+    # 10. Generic `yaml.load(` without SafeLoader -> `yaml.safe_load(`
+    if "yaml.load(" in src and "SafeLoader" not in src:
+        _add("generic_yaml_safe_load", src.replace("yaml.load(", "yaml.safe_load("))
 
     return candidates
 
